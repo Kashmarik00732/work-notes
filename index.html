@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Рабочие заметки — Синхронизация</title>
+  <link id="favicon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3Cline x1='8' y1='13' x2='16' y2='13'/%3E%3Cline x1='8' y1='17' x2='13' y2='17'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="insecure-banner" class="banner-warn" hidden>
+    <strong>Нужен безопасный контекст (HTTPS или localhost):</strong> Web Crypto (`crypto.subtle`) не работает при открытии через `file://`. Запустите локальный сервер или откройте через GitHub Pages (`https://...github.io/...`).
+  </div>
+
+  <!-- 1. Decoy / Panic Screen -->
+  <main id="panic-view" class="panic-shell" hidden>
+    <header class="panic-header">
+      <div>
+        <div class="panic-kicker">Внутренний регламент · Черновик спринта</div>
+        <h1 class="panic-title">Рабочие заметки · Регламент задач</h1>
+      </div>
+      <div class="panic-controls">
+        <input id="panic-search" class="input panic-search-input" type="search" placeholder="Фильтр по задачам…" autocomplete="off">
+      </div>
+    </header>
+
+    <section class="panic-grid">
+      <div class="panic-card">
+        <div class="panic-card-head">
+          <h2>Контрольный список</h2>
+          <span class="muted-small">Текущая неделя</span>
+        </div>
+        <ul id="panic-checklist" class="panic-list">
+          <li><label><input type="checkbox" checked> <span>Сверить матрицу доступов и общие права чтения на тестовом стенде</span></label></li>
+          <li><label><input type="checkbox" checked> <span>Проверить таймауты WebSocket-шлюзов при смене прокси-профиля</span></label></li>
+          <li><label><input type="checkbox"> <span>Обновить чек-лист приёмки документации и сводку по расхождениям</span></label></li>
+          <li><label><input type="checkbox"> <span>Подготовить краткий отчёт по задержкам синхронизации справочников</span></label></li>
+          <li><label><input type="checkbox"> <span>Проверить резервное копирование журналов и ротацию старых снимков</span></label></li>
+          <li><label><input type="checkbox"> <span>Уточнить формат экспорта отчётов (UTF-8 без BOM, разделитель точка с запятой)</span></label></li>
+        </ul>
+      </div>
+
+      <div class="panic-card">
+        <div class="panic-card-head">
+          <h2>Черновик заметок</h2>
+          <span class="muted-small">Автосохранение отключено</span>
+        </div>
+        <textarea id="panic-scratchpad" class="panic-textarea" spellcheck="false">1. Проверить формат выгрузки квартального реестра перед отправкой.
+2. Замечания по структуре разделов свести в единую таблицу к пятнице.
+3. Повторно прогнать нагрузочный профиль на локальной копии конфигурации (лимит пула 64 соединения, таймаут ответа 4500 мс).</textarea>
+      </div>
+    </section>
+
+    <footer class="panic-footer">
+      <span class="muted-small">Рабочий журнал · Без внешней синхронизации</span>
+      <button id="panic-version-badge" type="button" class="version-badge" title="Локальная сборка">v2.4.1 · Локальный черновик</button>
+    </footer>
+  </main>
+
+  <!-- 2. Unlock Screen -->
+  <main id="auth-view" class="auth-shell">
+    <section class="auth-card">
+      <div class="auth-head">
+        <span class="doc-badge">E2EE · Локальный ключ</span>
+        <h1>Синхронизация раздела</h1>
+        <p class="auth-sub">Сообщения и изображения шифруются в браузере ключом комнаты (`AES-256-GCM`). Пароль не сохраняется и не передаётся на серверы.</p>
+      </div>
+
+      <form id="auth-form" class="auth-form" autocomplete="off">
+        <label class="field">
+          <span class="field-label">Код раздела (комната)</span>
+          <div class="field-row">
+            <input id="room-input" class="input" type="text" required minlength="3" maxlength="80" placeholder="например: sprint-sync-42" autocomplete="off" spellcheck="false">
+            <button id="gen-room-btn" class="btn btn-ghost" type="button" title="Сгенерировать случайный код">Сгенерировать</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Общий пароль доступа</span>
+          <div class="field-row">
+            <input id="pass-input" class="input" type="password" required minlength="4" maxlength="128" placeholder="Введите общий пароль" autocomplete="off">
+            <button id="toggle-pass-btn" class="btn btn-ghost" type="button">Показать</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Подпись в заметках <span class="muted-small">(необязательно)</span></span>
+          <input id="nick-input" class="input" type="text" maxlength="24" placeholder="Например: Редактор-1" autocomplete="off">
+        </label>
+
+        <details class="relay-details">
+          <summary>Сеть / Релеи (необязательно)</summary>
+          <div class="relay-fields">
+            <label class="field">
+              <span class="field-label">Nostr WSS релеи (по одному в строке)</span>
+              <textarea id="nostr-relays-input" class="input relay-textarea" rows="4" spellcheck="false"></textarea>
+            </label>
+            <label class="field">
+              <span class="field-label">MQTT WSS брокеры (по одному в строке)</span>
+              <textarea id="mqtt-brokers-input" class="input relay-textarea" rows="2" spellcheck="false"></textarea>
+            </label>
+            <button id="reset-relays-btn" class="btn btn-ghost btn-sm" type="button">Сбросить на стандартные</button>
+          </div>
+        </details>
+
+        <div id="auth-error" class="error-box" hidden></div>
+
+        <div class="auth-actions">
+          <button id="connect-btn" class="btn btn-primary" type="submit">Открыть раздел</button>
+          <button id="auth-panic-btn" class="btn btn-ghost" type="button">Скрыть (Esc)</button>
+        </div>
+      </form>
+
+      <div class="panic-tip">
+        <strong>Быстрая маскировка:</strong> нажмите <code>Esc</code>, чтобы мгновенно скрыть окно в «Рабочие заметки». Вернуться обратно — <code>Alt+Q</code> или двойной клик по надписи <code>v2.4.1 · Локальный черновик</code> внизу справа.
+      </div>
+    </section>
+  </main>
+
+  <!-- 3. Chat Workspace -->
+  <main id="chat-view" class="chat-shell" hidden>
+    <header class="chat-header">
+      <div class="chat-title-group">
+        <span class="chat-doc-title">Рабочие заметки</span>
+        <span id="active-room-label" class="room-pill"></span>
+        <span id="net-status" class="status-pill" title="Состояние подключённых релеев">Сеть: 0/6 узлов</span>
+        <span id="presence-pill" class="presence-pill" title="Активные участники за последнюю минуту">В сети: 1</span>
+      </div>
+
+      <div class="chat-toolbar">
+        <button id="copy-link-btn" class="btn btn-ghost btn-sm" type="button" title="Скопировать ссылку без пароля">Ссылка</button>
+
+        <label class="ttl-wrap" title="Автоудаление отправляемых сообщений">
+          <span class="muted-small">TTL:</span>
+          <select id="ttl-select" class="select-sm">
+            <option value="0">Без таймера</option>
+            <option value="900000">15 мин</option>
+            <option value="3600000">1 час</option>
+            <option value="28800000">8 часов</option>
+          </select>
+        </label>
+
+        <button id="theme-toggle-btn" class="btn btn-ghost btn-sm" type="button" title="Переключить тему">Тема</button>
+        <button id="burn-btn" class="btn btn-danger-ghost btn-sm" type="button" title="Удалить всю переписку у всех участников">Сжечь историю</button>
+        <button id="panic-btn" class="btn btn-ghost btn-sm" type="button" title="Мгновенно скрыть экран (Esc)">Скрыть (Esc)</button>
+        <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Выйти</button>
+      </div>
+    </header>
+
+    <div id="burn-confirm-bar" class="confirm-bar" hidden>
+      <span>Удалить все сообщения в комнате у обоих участников? Действие необратимо.</span>
+      <div class="confirm-bar-actions">
+        <button id="burn-confirm-yes" class="btn btn-danger btn-sm" type="button">Подтвердить очистку</button>
+        <button id="burn-confirm-no" class="btn btn-ghost btn-sm" type="button">Отмена</button>
+      </div>
+    </div>
+
+    <section id="messages-list" class="messages-list" aria-live="polite">
+      <div id="empty-state" class="empty-state">
+        Соединение установлено. История шифруется ключом комнаты; новых записей пока нет.
+      </div>
+    </section>
+
+    <footer class="composer-wrap">
+      <div id="pending-img-bar" class="pending-img-bar" hidden>
+        <img id="pending-img-preview" alt="Предпросмотр вложения">
+        <div class="pending-img-meta">
+          <span id="pending-img-info" class="muted-small"></span>
+          <button id="pending-img-clear" class="btn btn-ghost btn-sm" type="button">Убрать</button>
+        </div>
+      </div>
+
+      <form id="composer-form" class="composer-form">
+        <input id="file-input" type="file" accept="image/*" hidden>
+        <button id="attach-btn" class="btn btn-ghost btn-icon" type="button" title="Прикрепить изображение (или вставьте через Ctrl+V)">+</button>
+        <textarea id="msg-input" class="composer-input" rows="1" placeholder="Добавить заметку… (Enter — отправить, Shift+Enter — перенос, Ctrl+V — скриншот, Esc — скрыть)"></textarea>
+        <button id="send-btn" class="btn btn-primary" type="submit">Отправить</button>
+      </form>
+
+      <div class="composer-foot">
+        <span id="composer-status" class="muted-small">E2EE AES-256-GCM · без звука и системных уведомлений</span>
+        <span class="muted-small"><code>Esc</code> — скрыть · <code>Alt+Q</code> — вернуть</span>
+      </div>
+    </footer>
+  </main>
+
+  <!-- Image Lightbox -->
+  <div id="img-modal" class="modal-backdrop" hidden>
+    <div class="modal-box">
+      <img id="modal-img" alt="Вложение">
+      <button id="modal-close-btn" class="btn btn-ghost btn-sm modal-close" type="button">Закрыть</button>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
